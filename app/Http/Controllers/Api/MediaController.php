@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\MediaResource;
+use App\Models\Media;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class MediaController extends Controller
+{
+    public function index(Request $request)
+    {
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'category' => ['nullable', Rule::in(['Anime', 'Drama', 'Manga', 'Light Novel'])],
+            'year' => ['nullable', 'integer', 'between:1900,2100'],
+            'genre' => ['nullable', 'string', 'max:40'],
+            'min_rating' => ['nullable', 'numeric', 'between:0,10'],
+            'sort' => ['nullable', Rule::in(['latest', 'rating', 'year', 'title'])],
+        ]);
+
+        $sorts = [
+            'latest' => ['created_at', 'desc'],
+            'rating' => ['rating', 'desc'],
+            'year' => ['release_year', 'desc'],
+            'title' => ['title', 'asc'],
+        ];
+        [$column, $direction] = $sorts[$filters['sort'] ?? 'latest'];
+
+        $media = Media::query()
+            ->when($filters['search'] ?? null, fn ($query, $search) => $query->where('title', 'like', '%'.$search.'%'))
+            ->when($filters['category'] ?? null, fn ($query, $category) => $query->where('category', $category))
+            ->when($filters['year'] ?? null, fn ($query, $year) => $query->where('release_year', $year))
+            ->when($filters['genre'] ?? null, fn ($query, $genre) => $query->whereJsonContains('genres', $genre))
+            ->when($filters['min_rating'] ?? null, fn ($query, $rating) => $query->where('rating', '>=', $rating))
+            ->orderBy($column, $direction)
+            ->paginate(12)
+            ->withQueryString();
+
+        return MediaResource::collection($media);
+    }
+
+    public function show(Media $media): MediaResource
+    {
+        return new MediaResource($media);
+    }
+}
