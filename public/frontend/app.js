@@ -8,7 +8,6 @@ const CATEGORIES = ['Anime', 'Drama', 'Manga', 'Light Novel'];
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Family', 'Fantasy', 'Historical', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Slice of Life', 'Thriller'];
 const root = document.querySelector('#app');
 const header = document.querySelector('#site-header');
-document.querySelector('#api-catalog-link').href = `${API_BASE}/media`;
 function storedUser() {
     try {
         return JSON.parse(localStorage.getItem('flipplay_user') || 'null');
@@ -160,7 +159,6 @@ function renderNavigation() {
     const accountLinks = session.user
         ? `<a href="#/shelf">Rak Saya</a>
             ${session.user.role === 'creator' ? '<a href="#/creator">Creator Studio</a>' : ''}
-            <span class="nav-account">${escapeHtml(session.user.name)}</span>
             <button class="nav-link-button" type="button" data-logout>Keluar</button>`
         : '<a href="#/login">Masuk</a><a href="#/register">Daftar</a>';
 
@@ -170,7 +168,17 @@ function renderNavigation() {
         <nav id="main-nav" class="nav-links" aria-label="Navigasi utama">
             <a href="#/catalog">Jelajahi</a>${categoryLinks}${accountLinks}
         </nav>
+        <form class="header-search" role="search">
+            <input name="search" type="search" placeholder="Cari judul" aria-label="Cari judul">
+            <button type="submit">Cari</button>
+        </form>
     </div>`;
+
+    header.querySelector('.header-search').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const search = new FormData(event.currentTarget).get('search');
+        window.location.hash = routeUrl('/catalog', { search }).slice(1);
+    });
 
     header.querySelector('[data-menu-toggle]').addEventListener('click', (event) => {
         const navigation = header.querySelector('#main-nav');
@@ -189,15 +197,14 @@ function mediaCard(media) {
             : '<a class="button button-small" href="#/login">+ Rak</a>';
 
     return `<article class="media-card">
-        <div class="media-card-top">
-            <span class="label">${escapeHtml(media.category)}</span>
-            <span class="rating">${media.rating ? `★ ${escapeHtml(media.rating)}` : ''}</span>
+        <div class="poster">
+            <a class="media-card-cover" href="${routeUrl('/media', { id: media.id })}">${cover}</a>
+            ${media.rating ? `<span class="rating">★ ${escapeHtml(media.rating)}</span>` : ''}
+            <div class="media-card-bottom">${saveAction}</div>
         </div>
-        <a class="media-card-cover" href="${routeUrl('/media', { id: media.id })}">${cover}</a>
         <h3><a href="${routeUrl('/media', { id: media.id })}">${escapeHtml(media.title)}</a></h3>
-        <p class="media-card-meta">${escapeHtml(media.release_year)}</p>
+        <p class="media-card-meta">${escapeHtml(media.release_year)}, ${escapeHtml(media.category)}</p>
         <p class="media-card-genres">${escapeHtml(genres)}</p>
-        <div class="media-card-bottom">${saveAction}</div>
     </article>`;
 }
 
@@ -248,18 +255,76 @@ function catalogFilters(params, compact = false) {
     </form>`;
 }
 
-async function loadCategories() {
-    try {
-        const requests = CATEGORIES.map((category) => apiRequest(`/media?category=${encodeURIComponent(category)}&sort=rating`));
-        const results = await Promise.all(requests);
+function bannerSlide(media) {
+    const link = routeUrl('/media', { id: media.id });
+    const save = session.user?.member?.id
+        ? `<button class="round-button" type="button" data-add-shelf="${media.id}">+ Rak</button>`
+        : session.user ? '' : '<a class="round-button" href="#/login">+ Rak</a>';
+    const tags = [media.category, ...(Array.isArray(media.genres) ? media.genres : [])]
+        .map((tag) => `<span>${escapeHtml(tag)}</span>`).join('');
+    const source = imageUrl(media.cover_url);
 
-        return results.map((result, index) => ({
-            category: CATEGORIES[index],
-            media: result.data[0] || null,
-            count: result.meta.total,
-        }));
-    } catch {
-        return CATEGORIES.map((category) => ({ category, media: null, count: null }));
+    return `<article class="slide">
+        ${source ? `<img class="slide-art" src="${escapeHtml(source)}" alt=""><img class="slide-full" src="${escapeHtml(source)}" alt="">` : ''}
+        <div class="slide-copy">
+            <h2>${escapeHtml(media.title)}</h2>
+            <p class="slide-meta">${media.rating ? `<b>★ ${escapeHtml(media.rating)}</b>` : ''}<span>${escapeHtml(media.release_year)}</span></p>
+            <p class="slide-tags">${tags}</p>
+            <p class="slide-description">${escapeHtml(media.description || '')}</p>
+            <div class="slide-actions"><a class="round-button primary" href="${link}">Detail</a>${save}</div>
+        </div>
+    </article>`;
+}
+
+function scrollerMarkup(className, label, items) {
+    return `<div class="scroller">
+        <button class="scroll-button prev" type="button" data-scroll="-1" aria-label="${label} sebelumnya">‹</button>
+        <div class="${className}">${items}</div>
+        <button class="scroll-button next" type="button" data-scroll="1" aria-label="${label} berikutnya">›</button>
+    </div>`;
+}
+
+async function renderShowcase(sequence) {
+    const container = root.querySelector('#home-showcase');
+    const rows = [
+        ['Terbaru', 'sort=latest', '#/catalog?sort=latest'],
+        ['Rating tertinggi', 'sort=rating', '#/catalog?sort=rating'],
+        ...CATEGORIES.map((category) => [category, `category=${encodeURIComponent(category)}&sort=rating`, routeUrl('/catalog', { category })]),
+    ];
+    const results = await Promise.all(rows.map(([, query]) => apiRequest(`/media?${query}`)
+        .then((result) => result.data)
+        .catch(() => [])));
+
+    if (sequence !== renderSequence) {
+        return;
+    }
+
+    const banner = results[1].slice(0, 5);
+    container.innerHTML = (banner.length ? scrollerMarkup('banner', 'Sorotan', banner.map(bannerSlide).join('')) : '')
+        + rows.map(([title, , link], index) => (results[index].length ? `<section class="row">
+            <div class="section-heading"><h2>${escapeHtml(title)}</h2><a href="${link}">Lihat semua</a></div>
+            ${scrollerMarkup('row-track', escapeHtml(title), results[index].map(mediaCard).join(''))}
+        </section>` : '')).join('');
+
+    container.addEventListener('click', (event) => {
+        const arrow = event.target.closest('[data-scroll]');
+
+        if (arrow) {
+            const track = arrow.parentElement.querySelector('.banner, .row-track');
+            track.scrollBy({ left: Number(arrow.dataset.scroll) * track.clientWidth, behavior: 'smooth' });
+        }
+    });
+    container.addEventListener('click', addShelfHandler);
+
+    const track = container.querySelector('.banner');
+
+    if (track) {
+        track.parentElement.insertAdjacentHTML('beforeend', `<div class="dots">${banner.map((media, index) => `<button type="button" data-dot="${index}" aria-label="Sorotan ${index + 1}"></button>`).join('')}</div>`);
+        const dots = [...track.parentElement.querySelectorAll('[data-dot]')];
+        const mark = () => dots.forEach((dot, index) => dot.classList.toggle('active', index === Math.round(track.scrollLeft / track.clientWidth)));
+        dots.forEach((dot, index) => dot.addEventListener('click', () => track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' })));
+        track.addEventListener('scroll', mark, { passive: true });
+        mark();
     }
 }
 
@@ -268,19 +333,9 @@ async function renderCatalog(route, sequence) {
     const params = new URLSearchParams(route.params);
     const categoryTitle = params.get('category');
     const heading = categoryTitle ? escapeHtml(categoryTitle) : 'Jelajahi katalog';
-    const hero = isHome ? `<section class="hero">
-        <p class="eyebrow">Anime / Drama / Manga / Light Novel</p>
-        <h1>Nonton dan baca dalam <span class="accent">satu aplikasi.</span></h1>
-        <p class="hero-copy">Satu katalog untuk semua ceritamu. Cari judul, temukan kategori, lalu simpan favoritmu ke rak.</p>
-        <div class="hero-actions"><a class="button button-primary" href="#catalog" data-catalog-jump>Jelajahi katalog</a>
-            ${session.user ? '' : '<a class="button" href="#/register">Buat akun</a>'}</div>
-    </section><section class="section" aria-labelledby="category-heading">
-        <div class="section-heading"><div><p class="eyebrow">Pilih kategori</p><h2 id="category-heading">Empat cara menikmati cerita</h2></div></div>
-        <div id="category-grid" class="category-grid">${CATEGORIES.map((category) => `<a class="category-tile" href="${routeUrl('/catalog', { category })}">
-            <div class="category-cover" data-category-cover="${escapeHtml(category)}"><div class="cover-placeholder">${escapeHtml(category.slice(0, 1))}</div></div>
-            <div class="category-copy"><p class="eyebrow">Jelajahi</p><h3>${escapeHtml(category)}</h3><p data-category-count="${escapeHtml(category)}"></p><span class="category-arrow" aria-hidden="true">Lihat katalog →</span></div>
-        </a>`).join('')}</div>
-    </section>` : `<section class="section"><p class="eyebrow">${categoryTitle ? 'Kategori' : 'Katalog FlipPlay'}</p><h1 class="page-title">${heading}</h1></section>`;
+    const hero = isHome
+        ? '<div id="home-showcase"><div class="banner loading-card"></div></div>'
+        : `<section class="section"><h1 class="page-title">${heading}</h1></section>`;
 
     root.innerHTML = `${hero}<section id="catalog" class="section" aria-labelledby="catalog-heading">
         <div class="section-heading"><div><p class="eyebrow">Temukan cerita</p><h2 id="catalog-heading">${isHome ? 'Katalog terbaru' : heading}</h2></div></div>
@@ -303,6 +358,10 @@ async function renderCatalog(route, sequence) {
 
     const mediaGrid = root.querySelector('#media-grid');
     mediaGrid.addEventListener('click', addShelfHandler);
+
+    if (isHome) {
+        renderShowcase(sequence);
+    }
 
     const query = new URLSearchParams(params);
     query.set('page', params.get('page') || '1');
@@ -334,26 +393,6 @@ async function renderCatalog(route, sequence) {
         }
     }
 
-    if (isHome) {
-        loadCategories().then((categories) => {
-            if (sequence !== renderSequence) {
-                return;
-            }
-
-            categories.forEach(({ category, media, count }) => {
-                const cover = root.querySelector(`[data-category-cover="${CSS.escape(category)}"]`);
-                const total = root.querySelector(`[data-category-count="${CSS.escape(category)}"]`);
-
-                if (media?.cover_url) {
-                    cover.innerHTML = coverMarkup(media.cover_url, media.title);
-                }
-
-                if (count !== null) {
-                    total.textContent = `${count} judul`;
-                }
-            });
-        });
-    }
 }
 
 function renderPagination(element, meta, navigate) {
@@ -848,3 +887,5 @@ document.addEventListener('error', (event) => {
 }, true);
 window.addEventListener('hashchange', render);
 boot();
+
+window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 40), { passive: true });
