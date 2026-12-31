@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f1ede4">
+    <title>FlipPlay</title>
+    <script>
+        (() => {
+            const pathname = window.location.pathname;
+            const baseHref = pathname.endsWith('/') || pathname.endsWith('/index.html')
+                ? './'
+                : `${pathname}/`;
+            const base = document.createElement('base');
+            base.href = baseHref;
+            document.head.append(base);
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+    <script src="./app.js" defer></script>
+</head>
+<body>
+    <div class="site-frame">
+        <header id="site-header" class="site-header"></header>
+        <main id="app" class="page-shell" aria-live="polite">
+            <p class="status">Memuat FlipPlay...</p>
+        </main>
+        <footer class="site-footer">
+            <span>FlipPlay / satu katalog untuk semua ceritamu.</span>
+            <a id="api-catalog-link" href="/api/v1/media" target="_blank" rel="noreferrer">API katalog ↗</a>
+        </footer>
+    </div>
+</body>
+</html>

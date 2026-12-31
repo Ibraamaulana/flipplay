@@ -1,14 +1,14 @@
 # FlipPlay
 
-FlipPlay adalah aplikasi Laravel untuk menjelajahi katalog Anime, Drama, Manga, dan Light Novel. Proyek ini menyediakan halaman web katalog, REST API versi 1, rak media untuk member, serta Creator Studio.
+FlipPlay adalah aplikasi Laravel dengan frontend statis HTML, JavaScript, dan CSS untuk menjelajahi katalog Anime, Drama, Manga, dan Light Novel. REST API versi 1 menangani akun, rak media, dan Creator Studio.
 
 ## Persyaratan
 
-- PHP 8.3 atau lebih baru
+- PHP 8.4.1 atau lebih baru
 - Composer
 - SQLite (database bawaan) atau database lain yang didukung Laravel
 
-Antarmuka browser memakai CSS lokal, sehingga tidak memerlukan proses build frontend terpisah.
+Frontend berada dalam satu folder di `public/frontend` dan tidak menggunakan Blade atau memerlukan proses build.
 
 ## Instalasi
 
@@ -45,7 +45,16 @@ php artisan storage:link
 php artisan serve
 ```
 
-Buka `http://localhost:8000`. Website memakai session Laravel, sedangkan API menggunakan JWT bearer token.
+Buka `http://localhost:8000`; halaman utama mengarahkan ke frontend statis. Frontend menggunakan REST API dengan JWT bearer token.
+
+### Menjalankan frontend dengan Live Server
+
+1. Nyalakan MySQL di Laragon.
+2. Jalankan `php artisan serve` di terminal dan biarkan berjalan pada port `8000`.
+3. Di VS Code, buka `public/frontend/index.html`, klik kanan, lalu pilih **Open with Live Server**.
+4. Buka alamat yang diberikan Live Server. Frontend akan mengambil data dari Laravel di port `8000`.
+
+Live Server melayani file HTML, CSS, dan JavaScript; Laravel dan MySQL tetap harus berjalan untuk API, login, rak, dan Creator Studio.
 
 Jalankan test dengan:
 
@@ -57,16 +66,16 @@ php artisan test
 
 ### Katalog
 
-- Buka `/` untuk menjelajahi media.
+- Buka `/` atau `/frontend/` untuk menjelajahi media.
 - Cari judul dan filter berdasarkan kategori, tahun, genre, rating minimum, atau urutan.
-- Pilih judul untuk melihat detailnya di `/media/{slug}`.
+- Pilih kartu untuk melihat detail judul.
 - Seeder menambahkan katalog yang sama dengan FlipPlay API. Thumbnail ditampilkan hanya jika file pasangan judulnya tersedia di `storage/app/public/thumbnails`.
 - File upload lokal tidak disertakan di Git; tanpa file thumbnail, halaman memakai placeholder.
 
 ### Akun dan Rak Saya
 
-- Daftar melalui `/register`; setiap akun otomatis memiliki profil member.
-- Masuk melalui `/login`, lalu buka **Rak Saya** untuk melihat judul tersimpan.
+- Daftar melalui menu **Daftar**; setiap akun otomatis memiliki profil member.
+- Masuk melalui menu **Masuk**, lalu buka **Rak Saya** untuk melihat judul tersimpan.
 - Pilih **+ Rak** pada kartu katalog atau **Simpan ke Rak Saya** pada halaman detail. Hapus judul dari halaman Rak Saya.
 
 ### Creator Studio
@@ -81,7 +90,7 @@ Setelah masuk dengan akun itu, buka **Studio** untuk menambah, mengubah, atau me
 
 ### REST API
 
-Base URL API: `http://localhost:8000/api/v1`.
+Base URL API: `/api/v1`.
 
 Endpoint katalog publik:
 
